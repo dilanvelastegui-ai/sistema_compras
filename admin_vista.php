@@ -9,76 +9,44 @@ if(!isset($_SESSION['usuario']) || $_SESSION['rol'] !== 'admin') {
 include_once 'Productos.php';
 $productosModel = new Productos();
 
-// Si envió el formulario, guardamos el producto nuevo
+// Si envió el formulario, validamos con XML/DTD antes de guardar
 $mensaje = "";
 if(isset($_POST['btnAgregar'])) {
-    $res = $productosModel->insertarProducto($_POST['nombre'], $_POST['desc'], $_POST['precio'], $_POST['stock']);
-    if($res) {
-        $mensaje = "<p style='color:#28a745; font-weight:bold;'>📦 ¡Producto añadido al almacén con éxito!</p>";
+    
+    // 1. Estructurar los datos recibidos en un string XML con su referencia DTD
+    $xmlString = '<?xml version="1.0" encoding="UTF-8"?>';
+    $xmlString .= '<!DOCTYPE producto SYSTEM "producto.dtd">';
+    $xmlString .= '<producto>';
+    $xmlString .= '  <nombre>' . htmlspecialchars($_POST['nombre']) . '</nombre>';
+    $xmlString .= '  <descripcion>' . htmlspecialchars($_POST['desc']) . '</descripcion>';
+    $xmlString .= '  <precio>' . htmlspecialchars($_POST['precio']) . '</precio>';
+    $xmlString .= '  <stock>' . htmlspecialchars($_POST['stock']) . '</stock>';
+    $xmlString .= '</producto>';
+
+    // 2. Instanciar DOMDocument para realizar la validación estructural
+    $dom = new DOMDocument();
+    
+    // Desactivar los errores nativos de PHP en pantalla para manejarlos limpiamente
+    libxml_use_internal_errors(true); 
+    
+    // Cargar el string XML en el objeto DOM
+    $dom->loadXML($xmlString);
+
+    // 3. Evaluar si cumple estrictamente las reglas definidas en producto.dtd
+    if ($dom->validate()) {
+        // Si el XML es válido, se procede a guardar en MySQL de forma normal
+        $res = $productosModel->insertarProducto($_POST['nombre'], $_POST['desc'], $_POST['precio'], $_POST['stock']);
+        if($res) {
+            $mensaje = "<p style='color:#28a745; font-weight:bold;'>📦 ¡Producto validado mediante XML/DTD y añadido al almacén con éxito!</p>";
+        }
+    } else {
+        // Si no cumple con el formato o estructura esperados por el DTD
+        $mensaje = "<p style='color:#ff0011; font-weight:bold;'>❌ Error: Los datos del formulario no superaron la validación estricta XML / DTD.</p>";
     }
+    
+    // Limpiar el búfer de errores de libxml
+    libxml_clear_errors();
 }
 
 $inventario = $productosModel->listarParaCompras();
 ?>
-
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <title>Panel de Administración RGB</title>
-    <link rel="stylesheet" href="estilos.css">
-</head>
-<body>
-
-<div class="dashboard" style="max-width: 600px;">
-    <h2>⚙️ Panel de Control - Administrador</h2>
-    <p>Admin activo: <strong><?php echo $_SESSION['usuario']; ?></strong> | <a href="logout.php" style="color:red;">Cerrar Sesión</a></p>
-    
-    <?php echo $mensaje; ?>
-
-    <form method="POST" style="background:#111; padding:20px; border-radius:10px; border:1px solid #ff0011; margin-bottom:30px;">
-        <h3 style="color:#ff0011; margin-top:0;">⚡ Añadir Nuevo Artículo al Sistema</h3>
-        <div class="form-group">
-            <label>Nombre del Producto:</label>
-            <input type="text" name="nombre" placeholder="Ej. Teclado Mecánico Pro" required style="padding-left:15px;">
-        </div>
-        <div class="form-group">
-            <label>Descripción:</label>
-            <input type="text" name="desc" placeholder="Ej. Switch Cherry MX Red, Inalámbrico" required style="padding-left:15px;">
-        </div>
-        <div style="display:flex; gap:15px;">
-            <div class="form-group" style="flex:1;">
-                <label>Precio ($):</label>
-                <input type="number" step="0.01" name="precio" placeholder="0.00" required style="padding-left:15px;">
-            </div>
-            <div class="form-group" style="flex:1;">
-                <label>Stock Inicial:</label>
-                <input type="number" name="stock" placeholder="10" required style="padding-left:15px;">
-            </div>
-        </div>
-        <button type="submit" name="btnAgregar" class="btn">Guardar en Inventario</button>
-    </form>
-
-    <h3 style="color:#fff;">📋 Inventario en Tiempo Real</h3>
-    <table>
-        <thead>
-            <tr>
-                <th>Artículo</th>
-                <th>Precio</th>
-                <th>Stock</th>
-            </tr>
-        </thead>
-        <tbody>
-            <?php foreach($inventario as $p): ?>
-            <tr>
-                <td><strong><?php echo $p['nombre']; ?></strong></td>
-                <td style="color:#28a745;">$<?php echo $p['precio']; ?></td>
-                <td><?php echo $p['stock_disponible']; ?> unds</td>
-            </tr>
-            <?php endforeach; ?>
-        </tbody>
-    </table>
-</div>
-
-</body>
-</html>
